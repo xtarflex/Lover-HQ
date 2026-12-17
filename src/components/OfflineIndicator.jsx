@@ -1,26 +1,37 @@
 /**
  * @file OfflineIndicator.jsx
- * @description Fixed top banner that appears automatically when the browser goes
- * offline and disappears when the connection is restored.
+ * @description In-app connectivity alert banner. Features smooth glassmorphism styling,
+ * animated status pulsing, clear human-centric connection status, and dismissibility.
  */
 
 import React, { useEffect, useState } from 'react';
-import { WifiOff } from 'lucide-react';
+import { WifiOff, RefreshCw, X } from 'lucide-react';
 
 /**
- * Renders a fixed amber banner at the top of the screen when the user is offline.
- * Listens to `window` `online` and `offline` events; automatically shows/hides itself.
+ * Renders an elevated floating banner at the top of the screen when connection is interrupted.
+ * Listens to browser `online` and `offline` events, auto-restores when reconnected,
+ * and allows manual connection retry or dismissal.
  *
- * @returns {React.ReactElement|null} The banner element, or null when online.
+ * @returns {React.ReactElement|null} The offline banner element or null when online / dismissed.
  */
 export function OfflineIndicator() {
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [isDismissed, setIsDismissed] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   useEffect(() => {
-    /** @returns {void} */
-    const handleOnline = () => setIsOnline(true);
-    /** @returns {void} */
-    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      setIsDismissed(false);
+      setIsRetrying(false);
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      setIsDismissed(false);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -31,19 +42,86 @@ export function OfflineIndicator() {
     };
   }, []);
 
-  if (isOnline) return null;
+  /**
+   * Attempts a light network ping check when the user clicks 'Retry'.
+   *
+   * @returns {Promise<void>}
+   */
+  const handleRetryConnection = async () => {
+    setIsRetrying(true);
+    try {
+      // Lightweight fetch with cache busting to verify genuine connectivity
+      await fetch('/favicon.ico?_ping=' + Date.now(), {
+        method: 'HEAD',
+        cache: 'no-store',
+      });
+      setIsOnline(true);
+      setIsDismissed(false);
+    } catch {
+      // Still offline
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  /**
+   * Hides the banner for this session until status changes again.
+   *
+   * @returns {void}
+   */
+  const handleDismiss = () => {
+    setIsDismissed(true);
+  };
+
+  if (isOnline || isDismissed) return null;
 
   return (
-    <div className="fixed top-[88px] left-4 right-4 z-[55] animate-slide-up">
-      <div className="bg-amber-900/90 backdrop-blur-sm rounded-lg p-3 shadow-lg border border-amber-800">
-        <div className="flex items-center gap-3">
-          <WifiOff className="w-5 h-5 text-amber-300 flex-shrink-0" />
-          <div className="flex-1">
-            <p className="text-amber-100 text-sm font-medium">You&apos;re offline</p>
-            <p className="text-amber-300 text-xs mt-0.5">Some features may be limited</p>
+    <aside
+      role="status"
+      aria-live="polite"
+      className="fixed top-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-[70] animate-slide-up"
+    >
+      <div className="bg-surface/95 backdrop-blur-2xl border border-amber-500/30 shadow-2xl shadow-amber-500/10 rounded-2xl p-3.5 sm:p-4 text-text-main flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0">
+            <WifiOff className="w-5 h-5 animate-pulse" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+              <p className="text-xs sm:text-sm font-bold text-text-main truncate">
+                Working Offline
+              </p>
+            </div>
+            <p className="text-[11px] sm:text-xs text-text-muted mt-0.5 truncate">
+              Your edits are safely queued locally until you reconnect.
+            </p>
           </div>
         </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleRetryConnection}
+            disabled={isRetrying}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-semibold text-xs rounded-xl transition-all active:scale-95 disabled:opacity-50"
+            aria-label="Check connection"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{isRetrying ? 'Checking...' : 'Retry'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Dismiss offline banner"
+            className="p-1.5 text-text-muted hover:text-text-main rounded-xl hover:bg-surface-border/40 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
-    </div>
+    </aside>
   );
 }
+
+export default OfflineIndicator;
